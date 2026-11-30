@@ -8,15 +8,15 @@ export function Footer() {
     <footer className="bg-navy text-white">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-4">
-          {/* Column 1: Brand */}
+          {/* Column 1: Brand (100% Transparent White-Wordmark Logo directly on Navy) */}
           <div className="space-y-4">
-            <div className="inline-block rounded-2xl bg-white/95 px-3.5 py-2.5 shadow-sm">
+            <Link href="/" className="inline-block">
               <img
-                src="/assets/Logo.png"
+                src="/assets/Logo-white.png"
                 alt="Voyago Holidays Logo"
-                className="h-14 w-auto object-contain"
+                className="h-16 w-auto object-contain"
               />
-            </div>
+            </Link>
             <p className="text-sm text-white/80 leading-relaxed">
               Travel with your tribe. See real booking demand before you book.
             </p>
