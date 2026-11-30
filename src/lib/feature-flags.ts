@@ -5,6 +5,10 @@ export const FEATURE_FLAGS = {
 
 export const CONTACT_INFO = {
   companyName: "Voyago Holidays",
+  legalEntityName: "Voyago Holidays Tour Operators (Demo)",
+  companyGstin: "33AABCV4821F1Z5", // Placeholder Tamil Nadu GSTIN (State Code 33)
+  sacCode: "998552", // Tour Operator Services SAC Code
+  placeOfSupply: "Tamil Nadu (State Code: 33)",
   city: "Rameshwaram, Tamil Nadu, India",
   tollFree: "1800-000-0000",
   whatsappDisplay: "+91 1800-000-0000",

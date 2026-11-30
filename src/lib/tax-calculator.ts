@@ -1,7 +1,9 @@
 import type { PackageScope } from "@/types";
 
 export const UPI_TRANSACTION_CAP_INR = 100000;
-export const GST_RATE = 0.05; // 5% Indian Tour Operator GST
+export const CGST_RATE = 0.025; // 2.5% Central GST
+export const SGST_RATE = 0.025; // 2.5% State GST (Tamil Nadu)
+export const GST_RATE = 0.05; // 5% Total Indian Tour Operator GST (2.5% CGST + 2.5% SGST)
 export const INTL_TCS_RATE = 0.05; // 5% Overseas Tour Program Package TCS (base slab)
 
 export interface PriceBreakdown {
@@ -9,6 +11,8 @@ export interface PriceBreakdown {
   b2bDiscountRate: number;
   b2bDiscount: number;
   taxableAmount: number;
+  cgstAmount: number;
+  sgstAmount: number;
   gstAmount: number;
   tcsAmount: number;
   grandTotal: number;
@@ -38,6 +42,8 @@ export function calculatePriceBreakdown(
   const b2bDiscount = Math.round(baseAmount * b2bDiscountRate);
   const taxableAmount = baseAmount - b2bDiscount;
   const gstAmount = Math.round(taxableAmount * GST_RATE);
+  const cgstAmount = Math.floor(gstAmount / 2);
+  const sgstAmount = gstAmount - cgstAmount;
   const tcsAmount =
     scope === "International"
       ? Math.round((taxableAmount + gstAmount) * INTL_TCS_RATE)
@@ -49,6 +55,8 @@ export function calculatePriceBreakdown(
     b2bDiscountRate,
     b2bDiscount,
     taxableAmount,
+    cgstAmount,
+    sgstAmount,
     gstAmount,
     tcsAmount,
     grandTotal,

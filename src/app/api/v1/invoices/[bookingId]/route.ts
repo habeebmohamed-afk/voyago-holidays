@@ -13,9 +13,20 @@ export async function GET(
     ? "International"
     : "Domestic") as PackageScope;
   const grandTotal = Math.max(1000, Number(searchParams.get("amount") || 30450));
-  const gstAmount = Math.round(grandTotal * 0.05);
-  const tcsAmount = scope === "International" ? Math.round(grandTotal * 0.05) : 0;
-  const baseAmount = grandTotal - gstAmount - tcsAmount;
+  const baseParam = Number(searchParams.get("base") || 0);
+  const discount = Number(searchParams.get("discount") || 0);
+  const tcsParam = Number(searchParams.get("tcs") || 0);
+  const cgstParam = Number(searchParams.get("cgst") || 0);
+  const sgstParam = Number(searchParams.get("sgst") || 0);
+
+  const gstAmount =
+    cgstParam + sgstParam > 0
+      ? cgstParam + sgstParam
+      : Math.round(grandTotal * 0.05);
+  const cgstAmount = cgstParam > 0 ? cgstParam : Math.floor(gstAmount / 2);
+  const sgstAmount = sgstParam > 0 ? sgstParam : gstAmount - cgstAmount;
+  const tcsAmount = tcsParam > 0 ? tcsParam : scope === "International" ? Math.round(grandTotal * 0.05) : 0;
+  const baseAmount = baseParam > 0 ? baseParam : grandTotal - gstAmount - tcsAmount + discount;
 
   const booking: BookingRecord = {
     bookingRef: bookingId,
@@ -24,18 +35,20 @@ export async function GET(
     packageTitle: searchParams.get("title") || "Voyago Holidays Curated Package",
     scope,
     cohort: "Couple-friendly",
-    departureDate: "2027-03-14",
-    travelerCount: 2,
+    departureDate: searchParams.get("date") || new Date().toISOString().slice(0, 10),
+    travelerCount: Number(searchParams.get("pax") || 2),
     travelers: [],
     contactName: searchParams.get("name") || "Voyago Traveler",
-    contactEmail: "traveler@example.com",
-    contactPhone: "+91 98765 00000",
+    contactEmail: searchParams.get("email") || "traveler@example.com",
+    contactPhone: searchParams.get("phone") || "+91 98765 00000",
     baseAmount,
-    b2bDiscount: 0,
+    b2bDiscount: discount,
+    cgstAmount,
+    sgstAmount,
     gstAmount,
     tcsAmount,
     grandTotal,
-    paymentMethod: "CARD",
+    paymentMethod: (searchParams.get("method") as BookingRecord["paymentMethod"]) || "CARD",
     paymentStatus: "PAID",
     bookingStatus: "Confirmed",
     createdAt: new Date().toISOString(),
@@ -47,7 +60,7 @@ export async function GET(
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="Voyago-Invoice-${bookingId}.pdf"`,
+      "Content-Disposition": `attachment; filename="Voyago-GST-Invoice-${bookingId}.pdf"`,
     },
   });
 }

@@ -6,21 +6,26 @@ import {
   UPI_TRANSACTION_CAP_INR,
 } from "@/lib/tax-calculator";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import type { BookingRecord } from "@/types";
+import type { BookingRecord, MindsetCohort, PackageScope } from "@/types";
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const pkg = SEED_PACKAGES.find((p) => p.slug === body.packageSlug);
-    if (!pkg) {
-      return NextResponse.json({ error: "Invalid package" }, { status: 404 });
-    }
+    const seedPkg = SEED_PACKAGES.find((p) => p.slug === body.packageSlug);
+    const unitPriceInr = Number(body.unitPriceInr) || seedPkg?.priceInr || 25000;
+    const scope: PackageScope =
+      body.scope === "International" || seedPkg?.scope === "International"
+        ? "International"
+        : "Domestic";
+    const cohort: MindsetCohort =
+      body.cohort || seedPkg?.cohort || "Couple-friendly";
+    const packageTitle = body.packageTitle || seedPkg?.title || "Voyago Curated Package";
 
     const customerType: "B2C" | "B2B" = body.customerType === "B2B" ? "B2B" : "B2C";
     const pax = Math.max(1, Number(body.travelerCount) || 1);
-    const pricing = calculatePriceBreakdown(pkg.priceInr, pax, pkg.scope, customerType);
+    const pricing = calculatePriceBreakdown(unitPriceInr, pax, scope, customerType);
 
-    if (pkg.scope === "International" && (!body.panNumber || !isValidPAN(body.panNumber))) {
+    if (scope === "International" && (!body.panNumber || !isValidPAN(body.panNumber))) {
       return NextResponse.json(
         { error: "Valid 10-character PAN is required for International TCS (Form 27D)." },
         { status: 400 }
@@ -37,16 +42,17 @@ export async function POST(request: NextRequest) {
     const bookingRef = `VH-2027-${Math.floor(1000 + Math.random() * 9000)}`;
     const isNeft = body.paymentMethod === "NEFT_RTGS";
     const isCallback = body.paymentMethod === "CALLBACK_FALLBACK";
-    const isGenderRestricted = pkg.cohort === "Girls-only" || pkg.cohort === "Boys-only";
+    const isGenderRestricted = cohort === "Girls-only" || cohort === "Boys-only";
+    const departureDate = body.departureDate || new Date().toISOString().slice(0, 10);
 
     const booking: BookingRecord = {
       bookingRef,
       customerType,
-      packageSlug: pkg.slug,
-      packageTitle: pkg.title,
-      scope: pkg.scope,
-      cohort: pkg.cohort,
-      departureDate: body.departureDate || "2027-03-14",
+      packageSlug: body.packageSlug || "custom-package",
+      packageTitle,
+      scope,
+      cohort,
+      departureDate,
       travelerCount: pax,
       travelers: [{ name: body.contactName, age: 28, gender: "Other" }],
       contactName: body.contactName,
@@ -57,6 +63,8 @@ export async function POST(request: NextRequest) {
       panNumber: body.panNumber,
       baseAmount: pricing.baseAmount,
       b2bDiscount: pricing.b2bDiscount,
+      cgstAmount: pricing.cgstAmount,
+      sgstAmount: pricing.sgstAmount,
       gstAmount: pricing.gstAmount,
       tcsAmount: pricing.tcsAmount,
       grandTotal: pricing.grandTotal,
@@ -97,6 +105,28 @@ export async function POST(request: NextRequest) {
         payment_status: booking.paymentStatus,
         booking_status: booking.bookingStatus,
       });
+
+      // Automatically update departures table for Heat Map transparency
+      const { data: existingDep } = await supabase
+        .from("departures")
+        .select("id, booked_seats")
+        .eq("package_slug", booking.packageSlug)
+        .eq("departure_date", booking.departureDate)
+        .maybeSingle();
+
+      if (existingDep) {
+        await supabase
+          .from("departures")
+          .update({ booked_seats: (existingDep.booked_seats || 0) + pax })
+          .eq("id", existingDep.id);
+      } else {
+        await supabase.from("departures").insert({
+          package_slug: booking.packageSlug,
+          departure_date: booking.departureDate,
+          total_seats: scope === "International" ? 24 : 30,
+          booked_seats: pax,
+        });
+      }
     }
 
     return NextResponse.json({

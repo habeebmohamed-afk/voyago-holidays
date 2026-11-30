@@ -1,4 +1,5 @@
 import type { BookingRecord } from "@/types";
+import { CONTACT_INFO } from "@/lib/feature-flags";
 
 function escapePdfText(input: string): string {
   return input
@@ -14,71 +15,94 @@ function formatInrAscii(amount: number): string {
 }
 
 /**
- * Generates a valid, dependency-free PDF 1.4 Tax Invoice (GST + Int'l TCS)
- * compatible with Vercel Serverless Functions without headless Chromium.
+ * Generates a valid, dependency-free PDF 1.4 Indian GST Tax Invoice
+ * featuring Company GSTIN, SAC 998552, CGST (2.5%), SGST (2.5%), and Int'l TCS.
  */
 export function generateGstInvoicePdf(booking: BookingRecord): Buffer {
+  const cgst = booking.cgstAmount ?? Math.floor(booking.gstAmount / 2);
+  const sgst = booking.sgstAmount ?? booking.gstAmount - cgst;
+  const taxable = booking.baseAmount - (booking.b2bDiscount || 0);
+
   const lines: Array<{ text: string; size?: number; bold?: boolean; y: number }> = [
-    { text: "VOYAGO HOLIDAYS — TAX INVOICE (GST / TCS)", size: 16, bold: true, y: 785 },
-    { text: "Direct B2C & Corporate B2B Curated Travel Platform", size: 10, y: 767 },
-    { text: "Office: Rameshwaram, Tamil Nadu, India | Support: voyagoholidays.support@gmail.com | Toll-Free: 1800-000-0000", size: 9, y: 752 },
-    { text: "----------------------------------------------------------------------------------------------------", size: 9, y: 738 },
-    { text: `Invoice / Booking Ref: ${booking.bookingRef}`, size: 11, bold: true, y: 718 },
-    { text: `Issue Date: ${new Date(booking.createdAt).toLocaleDateString("en-IN")}    |    Customer Type: ${booking.customerType}`, size: 10, y: 702 },
-    { text: `Booking Status: ${booking.bookingStatus}    |    Payment Mode: ${booking.paymentMethod}`, size: 10, y: 686 },
-    { text: "BILL TO:", size: 11, bold: true, y: 658 },
-    { text: `Name: ${booking.contactName}`, size: 10, y: 642 },
-    { text: `Email: ${booking.contactEmail}    |    Phone: ${booking.contactPhone}`, size: 10, y: 626 },
+    { text: "VOYAGO HOLIDAYS — TAX INVOICE (INDIAN GST / CGST / SGST)", size: 15, bold: true, y: 790 },
+    { text: `${CONTACT_INFO.legalEntityName} | ${CONTACT_INFO.city}`, size: 9.5, y: 772 },
+    { text: `Supplier GSTIN: ${CONTACT_INFO.companyGstin}   |   SAC Code: ${CONTACT_INFO.sacCode} (Tour Operator Services)`, size: 9.5, bold: true, y: 756 },
+    { text: `Place of Supply: ${CONTACT_INFO.placeOfSupply}   |   Support: ${CONTACT_INFO.supportEmail}   |   Toll-Free: ${CONTACT_INFO.tollFree}`, size: 8.5, y: 742 },
+    { text: "----------------------------------------------------------------------------------------------------", size: 9, y: 728 },
+    { text: `Invoice / Booking Ref: ${booking.bookingRef}`, size: 11, bold: true, y: 708 },
+    { text: `Invoice Date: ${new Date(booking.createdAt).toLocaleDateString("en-IN")}    |    Customer Type: ${booking.customerType}`, size: 10, y: 692 },
+    { text: `Booking Status: ${booking.bookingStatus}    |    Payment Mode: ${booking.paymentMethod}`, size: 10, y: 676 },
+    { text: "BILL TO (CUSTOMER DETAILS):", size: 10.5, bold: true, y: 648 },
+    { text: `Name: ${booking.contactName}`, size: 10, y: 632 },
+    { text: `Email: ${booking.contactEmail}    |    Phone: ${booking.contactPhone}`, size: 10, y: 616 },
   ];
 
-  let cursorY = 610;
-  if (booking.companyName) {
-    lines.push({ text: `Company: ${booking.companyName}    |    GSTIN: ${booking.gstin || "N/A"}`, size: 10, y: cursorY });
+  let cursorY = 600;
+  if (booking.companyName || booking.gstin) {
+    lines.push({
+      text: `Buyer Company: ${booking.companyName || "N/A"}    |    Buyer GSTIN: ${booking.gstin || "N/A"}`,
+      size: 10,
+      y: cursorY,
+    });
     cursorY -= 16;
   }
   if (booking.panNumber) {
-    lines.push({ text: `Traveler PAN (for Overseas TCS / Form 27D): ${booking.panNumber}`, size: 10, y: cursorY });
+    lines.push({
+      text: `Traveler PAN (Overseas Tour TCS — Form 27D): ${booking.panNumber}`,
+      size: 10,
+      y: cursorY,
+    });
     cursorY -= 16;
   }
 
-  cursorY -= 12;
-  lines.push({ text: "TRIP & COHORT DETAILS:", size: 11, bold: true, y: cursorY });
-  cursorY -= 18;
+  cursorY -= 10;
+  lines.push({ text: "PACKAGE & TRAVEL SCHEDULE:", size: 10.5, bold: true, y: cursorY });
+  cursorY -= 16;
   lines.push({ text: `Package: ${booking.packageTitle}`, size: 10, y: cursorY });
   cursorY -= 16;
-  lines.push({ text: `Scope: ${booking.scope}   |   Mindset Cohort: ${booking.cohort}   |   Departure: ${booking.departureDate}`, size: 10, y: cursorY });
-  cursorY -= 16;
-  lines.push({ text: `Total Travelers: ${booking.travelerCount}`, size: 10, y: cursorY });
+  lines.push({
+    text: `Scope: ${booking.scope}   |   Cohort: ${booking.cohort}   |   Travel Date: ${booking.departureDate}   |   Travelers: ${booking.travelerCount}`,
+    size: 9.5,
+    y: cursorY,
+  });
 
-  cursorY -= 26;
-  lines.push({ text: "TAX & PAYMENT BREAKDOWN (INR):", size: 11, bold: true, y: cursorY });
-  cursorY -= 14;
+  cursorY -= 24;
+  lines.push({ text: "INDIAN GST TAX BREAKDOWN (SAC 998552 — INR):", size: 10.5, bold: true, y: cursorY });
+  cursorY -= 13;
   lines.push({ text: "----------------------------------------------------------------------------------------------------", size: 9, y: cursorY });
   cursorY -= 18;
-  lines.push({ text: `Base Package Fare (${booking.travelerCount} pax) :  ${formatInrAscii(booking.baseAmount)}`, size: 10, y: cursorY });
+  lines.push({ text: `Base Package Fare (${booking.travelerCount} pax)                :  ${formatInrAscii(booking.baseAmount)}`, size: 10, y: cursorY });
   cursorY -= 16;
   if (booking.b2bDiscount > 0) {
-    lines.push({ text: `B2B Corporate Group Discount          : -${formatInrAscii(booking.b2bDiscount)}`, size: 10, y: cursorY });
+    lines.push({ text: `Less: B2B Corporate Group Discount          : -${formatInrAscii(booking.b2bDiscount)}`, size: 10, y: cursorY });
     cursorY -= 16;
   }
-  lines.push({ text: `Tour Operator GST (5%)                :  ${formatInrAscii(booking.gstAmount)}`, size: 10, y: cursorY });
+  lines.push({ text: `Taxable Value (Tour Operator Services)      :  ${formatInrAscii(taxable)}`, size: 10, bold: true, y: cursorY });
+  cursorY -= 16;
+  lines.push({ text: `Add: CGST @ 2.5% (Central GST)              :  ${formatInrAscii(cgst)}`, size: 10, y: cursorY });
+  cursorY -= 16;
+  lines.push({ text: `Add: SGST @ 2.5% (Tamil Nadu State GST)     :  ${formatInrAscii(sgst)}`, size: 10, y: cursorY });
+  cursorY -= 16;
+  lines.push({ text: `Total GST (5.0% = CGST 2.5% + SGST 2.5%)    :  ${formatInrAscii(booking.gstAmount)}`, size: 10, bold: true, y: cursorY });
   cursorY -= 16;
   if (booking.tcsAmount > 0) {
-    lines.push({ text: `Overseas Tour TCS (5% - Form 27D)     :  ${formatInrAscii(booking.tcsAmount)}`, size: 10, y: cursorY });
+    lines.push({ text: `Add: Overseas Tour TCS @ 5% (Form 27D)      :  ${formatInrAscii(booking.tcsAmount)}`, size: 10, y: cursorY });
     cursorY -= 16;
   }
   lines.push({ text: "----------------------------------------------------------------------------------------------------", size: 9, y: cursorY });
   cursorY -= 20;
-  lines.push({ text: `GRAND TOTAL PAYABLE / PAID            :  ${formatInrAscii(booking.grandTotal)}`, size: 12, bold: true, y: cursorY });
+  lines.push({ text: `GRAND TOTAL PAYABLE / PAID (INR)            :  ${formatInrAscii(booking.grandTotal)}`, size: 12, bold: true, y: cursorY });
 
-  cursorY -= 36;
-  lines.push({ text: "COMPLIANCE NOTES:", size: 10, bold: true, y: cursorY });
-  cursorY -= 15;
-  lines.push({ text: "1. Girls-only & Boys-only trips require Government ID verification within 24 hours of booking.", size: 9, y: cursorY });
+  cursorY -= 32;
+  lines.push({ text: "DECLARATION & COMPLIANCE NOTES:", size: 10, bold: true, y: cursorY });
   cursorY -= 14;
-  lines.push({ text: "2. For B2B NEFT/RTGS bookings, final tax receipt activates upon bank settlement reconciliation.", size: 9, y: cursorY });
-  cursorY -= 14;
-  lines.push({ text: "3. This is a system-generated sandbox tax invoice. Note: Created for educational purposes only.", size: 9, y: cursorY });
+  lines.push({ text: `1. Supplier GSTIN ${CONTACT_INFO.companyGstin} is a placeholder registration for educational demonstration.`, size: 8.5, y: cursorY });
+  cursorY -= 13;
+  lines.push({ text: "2. Tax charged under Tour Operator Services (SAC 998552) @ 5% GST split equally into CGST 2.5% & SGST 2.5%.", size: 8.5, y: cursorY });
+  cursorY -= 13;
+  lines.push({ text: "3. Girls-only & Boys-only trips require Government ID verification within 24 hours of booking.", size: 8.5, y: cursorY });
+  cursorY -= 13;
+  lines.push({ text: `4. ${CONTACT_INFO.educationalNotice}`, size: 8.5, y: cursorY });
 
   const streamOps = [
     "BT",

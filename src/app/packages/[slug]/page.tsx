@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -15,29 +15,51 @@ import {
   Heart,
   ShieldAlert,
   ArrowLeft,
+  Calendar,
 } from "lucide-react";
-import { SEED_PACKAGES, getSeedHeatMapForMonth } from "@/lib/seed-data";
+import { SEED_PACKAGES } from "@/lib/seed-data";
+import { getAllPackagesClient } from "@/lib/package-store";
 import { calculatePriceBreakdown, formatINR } from "@/lib/tax-calculator";
+import { CONTACT_INFO } from "@/lib/feature-flags";
 import { BookingHeatMap } from "@/components/BookingHeatMap";
 import { useAuth } from "@/context/AuthContext";
-import type { HeatMapDeparture } from "@/types";
+import type { TravelPackage } from "@/types";
+
+function getTodayIso(): string {
+  const d = new Date();
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function getDefaultTravelDate(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 7);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
 
 export default function PackageDetailPage() {
   const params = useParams();
   const router = useRouter();
   const slug = String(params?.slug || "");
-  const pkg = SEED_PACKAGES.find((p) => p.slug === slug);
+
+  const [catalog, setCatalog] = useState<TravelPackage[]>(SEED_PACKAGES);
+  useEffect(() => {
+    setCatalog(getAllPackagesClient());
+  }, []);
+
+  const pkg = useMemo(
+    () => catalog.find((p) => p.slug === slug),
+    [catalog, slug]
+  );
 
   const { user, openAuthModal, savedSlugs, toggleSavedTrip } = useAuth();
 
-  const defaultDepartures = useMemo(
-    () => (pkg ? getSeedHeatMapForMonth(pkg.slug, 2027, 2) : []),
-    [pkg]
-  );
-
-  const [selectedDep, setSelectedDep] = useState<HeatMapDeparture | null>(
-    defaultDepartures[0] || null
-  );
+  const [selectedDate, setSelectedDate] = useState<string>(getDefaultTravelDate());
   const [travelerCount, setTravelerCount] = useState<number>(2);
   const [openDay, setOpenDay] = useState<number>(1);
   const [policyTab, setPolicyTab] = useState<"safety" | "cancellation" | "visa">("safety");
@@ -63,7 +85,7 @@ export default function PackageDetailPage() {
   const isSaved = savedSlugs.includes(pkg.slug);
 
   const handleCheckoutClick = () => {
-    const depDate = selectedDep?.date || "2027-03-14";
+    const depDate = selectedDate || getDefaultTravelDate();
     if (!user) {
       openAuthModal({
         mode: "signup",
@@ -86,14 +108,23 @@ export default function PackageDetailPage() {
         Back to Packages
       </Link>
 
-      {/* Header Banner */}
-      <div className={`rounded-3xl bg-gradient-to-br ${pkg.gradient} p-6 sm:p-10 text-white shadow-md`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Hero Cover Photo Banner */}
+      <div className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${pkg.gradient} p-6 sm:p-10 text-white shadow-md min-h-[260px] flex flex-col justify-between`}>
+        {pkg.imageUrl && (
+          <img
+            src={pkg.imageUrl}
+            alt={pkg.title}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-navy/90 via-navy/45 to-black/25" />
+
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2">
-            <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-semibold">
+            <span className="rounded-full bg-navy/80 backdrop-blur px-3 py-1 text-xs font-semibold">
               {pkg.scope}
             </span>
-            <span className="rounded-full bg-navy/80 px-3 py-1 text-xs font-semibold">
+            <span className="rounded-full bg-teal-brand px-3 py-1 text-xs font-semibold">
               {pkg.cohort}
             </span>
             <span className="rounded-full bg-white text-navy px-3 py-1 text-xs font-bold">
@@ -103,27 +134,31 @@ export default function PackageDetailPage() {
           <button
             type="button"
             onClick={() => toggleSavedTrip(pkg.slug)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3.5 py-2 text-xs font-semibold hover:bg-white/25 transition"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-black/40 backdrop-blur px-3.5 py-2 text-xs font-semibold hover:bg-black/60 transition"
           >
             <Heart className={`h-4 w-4 ${isSaved ? "fill-coral text-coral" : "text-white"}`} />
             {isSaved ? "Saved" : "Save Trip"}
           </button>
         </div>
 
-        <h1 className="mt-4 font-heading text-2xl sm:text-4xl font-extrabold">{pkg.title}</h1>
-        <div className="mt-3 flex flex-wrap items-center gap-5 text-xs sm:text-sm text-white/90">
-          <span className="inline-flex items-center gap-1.5">
-            <MapPin className="h-4 w-4 text-amber-warm" />
-            {pkg.location}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Clock className="h-4 w-4 text-amber-warm" />
-            {pkg.duration}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Users className="h-4 w-4 text-amber-warm" />
-            {pkg.heatMapSummary}
-          </span>
+        <div className="relative z-10 mt-10">
+          <h1 className="font-heading text-2xl sm:text-4xl font-extrabold drop-shadow">
+            {pkg.title}
+          </h1>
+          <div className="mt-3 flex flex-wrap items-center gap-5 text-xs sm:text-sm text-white/95">
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="h-4 w-4 text-amber-warm" />
+              {pkg.location}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Clock className="h-4 w-4 text-amber-warm" />
+              {pkg.duration}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Users className="h-4 w-4 text-amber-warm" />
+              {pkg.heatMapSummary}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -144,12 +179,12 @@ export default function PackageDetailPage() {
             </div>
           </section>
 
-          {/* Signature Component: Booking Heat Map */}
+          {/* Signature Component: Transparency Booking Heat Map (Every Day Open + Auto-Updates) */}
           <section>
             <BookingHeatMap
               packageSlug={pkg.slug}
-              selectedDate={selectedDep?.date}
-              onSelectDate={(dep) => setSelectedDep(dep)}
+              selectedDate={selectedDate}
+              onSelectDate={(dep) => setSelectedDate(dep.date)}
             />
           </section>
 
@@ -359,7 +394,7 @@ export default function PackageDetailPage() {
           </section>
         </div>
 
-        {/* Sticky Booking Card */}
+        {/* Sticky Booking Card with Regular Any-Date Calendar Picker */}
         <aside className="lg:col-span-4">
           <div className="sticky top-24 rounded-2xl border border-gray-200 bg-white p-6 shadow-md space-y-5">
             <div>
@@ -371,17 +406,24 @@ export default function PackageDetailPage() {
 
             <div className="space-y-3 border-t border-gray-100 pt-4">
               <div>
-                <label className="block text-xs font-bold text-navy mb-1">
-                  Selected Departure Date
+                <label
+                  htmlFor="travel-date-picker"
+                  className="flex items-center gap-1.5 text-xs font-bold text-navy mb-1"
+                >
+                  <Calendar className="h-3.5 w-3.5 text-teal-brand" />
+                  Choose Any Travel Date *
                 </label>
-                <div className="rounded-xl bg-surface px-3.5 py-2.5 text-sm font-bold text-navy flex items-center justify-between">
-                  <span>{selectedDep?.date || "Pick from Heat Map"}</span>
-                  {selectedDep && (
-                    <span className="text-xs font-semibold text-teal-brand">
-                      {selectedDep.spotsLeft} spots left
-                    </span>
-                  )}
-                </div>
+                <input
+                  id="travel-date-picker"
+                  type="date"
+                  min={getTodayIso()}
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="w-full rounded-xl border border-gray-300 bg-surface px-3.5 py-2.5 text-sm font-bold text-navy focus:border-teal-brand focus:bg-white focus:outline-none"
+                />
+                <p className="mt-1 text-[11px] text-gray-500">
+                  Pick any date you like—synced automatically with the Heat Map.
+                </p>
               </div>
 
               <div>
@@ -399,8 +441,8 @@ export default function PackageDetailPage() {
               </div>
             </div>
 
-            {/* Transparent Tax Summary */}
-            <div className="space-y-2 border-t border-gray-100 pt-4 text-xs">
+            {/* Transparent Indian Tax Summary (CGST 2.5% + SGST 2.5%) */}
+            <div className="space-y-1.5 border-t border-gray-100 pt-4 text-xs">
               <div className="flex justify-between text-gray-600">
                 <span>Base Fare ({travelerCount} pax)</span>
                 <span className="font-semibold text-navy tabular-nums">
@@ -414,9 +456,15 @@ export default function PackageDetailPage() {
                 </div>
               )}
               <div className="flex justify-between text-gray-600">
-                <span>Estimated GST (5%)</span>
+                <span>CGST (2.5%)</span>
                 <span className="font-semibold text-navy tabular-nums">
-                  {formatINR(pricing.gstAmount)}
+                  {formatINR(pricing.cgstAmount)}
+                </span>
+              </div>
+              <div className="flex justify-between text-gray-600">
+                <span>SGST (2.5% • Tamil Nadu)</span>
+                <span className="font-semibold text-navy tabular-nums">
+                  {formatINR(pricing.sgstAmount)}
                 </span>
               </div>
               {pkg.scope === "International" && (
@@ -431,9 +479,12 @@ export default function PackageDetailPage() {
                 <span>Estimated Total</span>
                 <span className="tabular-nums">{formatINR(pricing.grandTotal)}</span>
               </div>
+              <p className="text-[10px] text-gray-400 pt-1">
+                GSTIN: {CONTACT_INFO.companyGstin} • SAC {CONTACT_INFO.sacCode}
+              </p>
             </div>
 
-            <div className="space-y-2.5 pt-2">
+            <div className="space-y-2.5 pt-1">
               <button
                 type="button"
                 onClick={handleCheckoutClick}

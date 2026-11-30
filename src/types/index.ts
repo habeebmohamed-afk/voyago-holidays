@@ -43,6 +43,7 @@ export interface TravelPackage {
   heatMapSummary: string;
   bookedPreview: number;
   summary: string;
+  imageUrl: string;
   gradient: string;
   highlights: string[];
   itinerary: ItineraryDay[];
@@ -88,6 +89,8 @@ export interface BookingRecord {
   panNumber?: string;
   baseAmount: number;
   b2bDiscount: number;
+  cgstAmount: number;
+  sgstAmount: number;
   gstAmount: number;
   tcsAmount: number;
   grandTotal: number;

@@ -11,6 +11,8 @@ import {
   PhoneCall,
 } from "lucide-react";
 import { SEED_PACKAGES } from "@/lib/seed-data";
+import { getAllPackagesClient } from "@/lib/package-store";
+import { CONTACT_INFO } from "@/lib/feature-flags";
 import {
   calculatePriceBreakdown,
   formatINR,
@@ -20,18 +22,23 @@ import {
 } from "@/lib/tax-calculator";
 import { useAuth } from "@/context/AuthContext";
 import { trackEvent } from "@/lib/analytics";
-import type { BookingRecord } from "@/types";
+import type { BookingRecord, TravelPackage } from "@/types";
 
 function CheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, openAuthModal, addBooking } = useAuth();
 
+  const [catalog, setCatalog] = useState<TravelPackage[]>(SEED_PACKAGES);
+  useEffect(() => {
+    setCatalog(getAllPackagesClient());
+  }, []);
+
   const slug = searchParams.get("slug") || SEED_PACKAGES[0].slug;
-  const departureDate = searchParams.get("date") || "2027-03-14";
+  const departureDate = searchParams.get("date") || new Date().toISOString().slice(0, 10);
   const initialPax = Math.max(1, Number(searchParams.get("pax") || 2));
 
-  const pkg = SEED_PACKAGES.find((p) => p.slug === slug) || SEED_PACKAGES[0];
+  const pkg = catalog.find((p) => p.slug === slug) || catalog[0] || SEED_PACKAGES[0];
   const customerType: "B2C" | "B2B" = user?.role === "B2B" ? "B2B" : "B2C";
 
   // 15-minute atomic seat reservation countdown
@@ -60,7 +67,6 @@ function CheckoutContent() {
   const pricing = calculatePriceBreakdown(pkg.priceInr, pax, pkg.scope, customerType);
 
   useEffect(() => {
-    // Atomic seat lock API call
     fetch("/api/v1/checkout/lock-seats", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -148,6 +154,7 @@ function CheckoutContent() {
         body: JSON.stringify({
           packageSlug: pkg.slug,
           packageTitle: pkg.title,
+          unitPriceInr: pkg.priceInr,
           scope: pkg.scope,
           cohort: pkg.cohort,
           departureDate,
@@ -184,9 +191,17 @@ function CheckoutContent() {
         title: booking.packageTitle,
         date: booking.departureDate,
         total: String(booking.grandTotal),
+        base: String(booking.baseAmount),
+        discount: String(booking.b2bDiscount),
+        cgst: String(booking.cgstAmount),
+        sgst: String(booking.sgstAmount),
+        tcs: String(booking.tcsAmount),
+        pax: String(booking.travelerCount),
         status: booking.bookingStatus,
         method: booking.paymentMethod,
         name: booking.contactName,
+        email: booking.contactEmail,
+        phone: booking.contactPhone,
         scope: booking.scope,
       });
       router.push(`/booking-confirmed?${q.toString()}`);
@@ -203,7 +218,7 @@ function CheckoutContent() {
           Sign In to Complete Direct Checkout
         </h1>
         <p className="mt-2 text-sm text-gray-600">
-          Your account ensures instant GST/TCS invoicing and 15-minute atomic seat reservation.
+          Your account ensures instant Indian CGST/SGST invoicing and 15-minute seat reservation.
         </p>
         <button
           onClick={() =>
@@ -242,7 +257,7 @@ function CheckoutContent() {
       <div className="mb-6 grid grid-cols-3 gap-2 text-center text-xs font-bold">
         {[
           { n: 1, label: "1. Traveler & Compliance" },
-          { n: 2, label: "2. Price, GST & TCS" },
+          { n: 2, label: "2. Price, CGST & SGST" },
           { n: 3, label: "3. Payment (Sandbox)" },
         ].map((s) => (
           <div
@@ -399,17 +414,25 @@ function CheckoutContent() {
               onClick={validateStep1}
               className="w-full rounded-xl bg-coral py-3 text-sm font-bold text-white hover:bg-coral-hover"
             >
-              Continue to Tax Breakdown →
+              Continue to Indian GST Breakdown →
             </button>
           </div>
         )}
 
-        {/* STEP 2 */}
+        {/* STEP 2: Indian CGST + SGST + Company GSTIN Breakdown */}
         {step === 2 && (
           <div className="space-y-5">
-            <h2 className="font-heading text-xl font-extrabold text-navy">
-              Step 2: Transparent Price, GST &amp; TCS Breakdown
-            </h2>
+            <div>
+              <h2 className="font-heading text-xl font-extrabold text-navy">
+                Step 2: Indian GST Tax Breakdown (CGST + SGST)
+              </h2>
+              <p className="mt-1 text-xs text-gray-500">
+                Supplier: <strong>{CONTACT_INFO.legalEntityName}</strong> • GSTIN:{" "}
+                <strong className="font-mono text-navy">{CONTACT_INFO.companyGstin}</strong> • SAC{" "}
+                {CONTACT_INFO.sacCode} • Place of Supply: {CONTACT_INFO.placeOfSupply}
+              </p>
+            </div>
+
             <div className="rounded-2xl bg-surface p-5 space-y-2.5 text-sm">
               <div className="flex justify-between">
                 <span>
@@ -423,13 +446,25 @@ function CheckoutContent() {
                   <span className="font-bold tabular-nums">-{formatINR(pricing.b2bDiscount)}</span>
                 </div>
               )}
-              <div className="flex justify-between">
-                <span>Tour Operator GST (5%)</span>
-                <span className="font-bold tabular-nums">{formatINR(pricing.gstAmount)}</span>
+              <div className="flex justify-between border-t border-gray-200 pt-2 font-semibold text-navy">
+                <span>Taxable Value (Tour Operator Services)</span>
+                <span className="tabular-nums">{formatINR(pricing.taxableAmount)}</span>
+              </div>
+              <div className="flex justify-between text-gray-700">
+                <span>Add: CGST @ 2.5% (Central GST)</span>
+                <span className="font-bold tabular-nums">{formatINR(pricing.cgstAmount)}</span>
+              </div>
+              <div className="flex justify-between text-gray-700">
+                <span>Add: SGST @ 2.5% (Tamil Nadu State GST)</span>
+                <span className="font-bold tabular-nums">{formatINR(pricing.sgstAmount)}</span>
+              </div>
+              <div className="flex justify-between text-xs text-teal-brand font-semibold">
+                <span>Total GST (5.0% = CGST 2.5% + SGST 2.5%)</span>
+                <span className="tabular-nums">{formatINR(pricing.gstAmount)}</span>
               </div>
               {pkg.scope === "International" && (
                 <div className="flex justify-between">
-                  <span>Overseas Tour TCS (5% • PAN: {pan})</span>
+                  <span>Add: Overseas Tour TCS @ 5% (PAN: {pan})</span>
                   <span className="font-bold tabular-nums">{formatINR(pricing.tcsAmount)}</span>
                 </div>
               )}
@@ -481,7 +516,6 @@ function CheckoutContent() {
               </button>
             </div>
 
-            {/* Gateway Outage Fallback Banner */}
             {simulateOutage && (
               <div className="rounded-2xl border border-coral bg-coral-light p-4 space-y-3">
                 <div className="flex items-start gap-2.5 text-sm text-navy">

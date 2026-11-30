@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, FileDown, Star, Clock } from "lucide-react";
 import { formatINR } from "@/lib/tax-calculator";
+import { CONTACT_INFO } from "@/lib/feature-flags";
 import { trackEvent } from "@/lib/analytics";
 
 function BookingConfirmedContent() {
@@ -13,9 +14,17 @@ function BookingConfirmedContent() {
   const title = searchParams.get("title") || "Curated Holiday Package";
   const date = searchParams.get("date") || "2027-03-14";
   const total = Number(searchParams.get("total") || 30450);
+  const base = Number(searchParams.get("base") || 29000);
+  const discount = Number(searchParams.get("discount") || 0);
+  const cgst = Number(searchParams.get("cgst") || Math.floor(Math.round((base - discount) * 0.05) / 2));
+  const sgst = Number(searchParams.get("sgst") || Math.round((base - discount) * 0.05) - cgst);
+  const tcs = Number(searchParams.get("tcs") || 0);
+  const pax = Number(searchParams.get("pax") || 2);
   const status = searchParams.get("status") || "Confirmed";
   const method = searchParams.get("method") || "CARD";
   const name = searchParams.get("name") || "Traveler";
+  const email = searchParams.get("email") || "traveler@example.com";
+  const phone = searchParams.get("phone") || "+91 98765 00000";
   const scope = searchParams.get("scope") || "Domestic";
 
   const [easeRating, setEaseRating] = useState<number>(5);
@@ -25,6 +34,23 @@ function BookingConfirmedContent() {
   const [surveySubmitted, setSurveySubmitted] = useState(false);
 
   const isPendingNeft = method === "NEFT_RTGS" || status.includes("Pending Bank");
+
+  const invoiceUrl = `/api/v1/invoices/${encodeURIComponent(ref)}?${new URLSearchParams({
+    title,
+    date,
+    amount: String(total),
+    base: String(base),
+    discount: String(discount),
+    cgst: String(cgst),
+    sgst: String(sgst),
+    tcs: String(tcs),
+    pax: String(pax),
+    name,
+    email,
+    phone,
+    scope,
+    method,
+  }).toString()}`;
 
   const handleSurvey = (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,18 +75,51 @@ function BookingConfirmedContent() {
         <h1 className="mt-2 font-heading text-2xl font-extrabold text-navy">
           {isPendingNeft
             ? "Seats Reserved — Pending NEFT Settlement"
-            : "Booking Confirmed! Pack Your Bags."}
+            : "Booking Confirmed! Heat Map Updated Live."}
         </h1>
 
         <p className="mt-2 text-sm text-gray-600">
-          Booking Reference: <strong className="text-coral">{ref}</strong> • Departure:{" "}
+          Booking Reference: <strong className="text-coral">{ref}</strong> • Travel Date:{" "}
           <strong>{date}</strong>
         </p>
 
         <div className="mt-5 rounded-2xl bg-surface p-4 text-left text-xs sm:text-sm space-y-1.5">
-          <p><strong>Package:</strong> {title}</p>
+          <p><strong>Package:</strong> {title} ({pax} Pax)</p>
           <p><strong>Primary Traveler:</strong> {name}</p>
-          <p><strong>Amount ({method}):</strong> {formatINR(total)}</p>
+          <p>
+            <strong>Supplier GSTIN:</strong>{" "}
+            <span className="font-mono">{CONTACT_INFO.companyGstin}</span> (SAC {CONTACT_INFO.sacCode})
+          </p>
+          <div className="border-t border-gray-200 pt-2 mt-2 space-y-1 text-xs">
+            <div className="flex justify-between">
+              <span>Base Package Fare:</span>
+              <span className="font-semibold tabular-nums">{formatINR(base)}</span>
+            </div>
+            {discount > 0 && (
+              <div className="flex justify-between text-emerald-700">
+                <span>B2B Discount:</span>
+                <span className="font-semibold tabular-nums">-{formatINR(discount)}</span>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <span>CGST (2.5%):</span>
+              <span className="font-semibold tabular-nums">{formatINR(cgst)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>SGST (2.5% — Tamil Nadu):</span>
+              <span className="font-semibold tabular-nums">{formatINR(sgst)}</span>
+            </div>
+            {tcs > 0 && (
+              <div className="flex justify-between">
+                <span>Overseas Tour TCS (5%):</span>
+                <span className="font-semibold tabular-nums">{formatINR(tcs)}</span>
+              </div>
+            )}
+            <div className="flex justify-between border-t border-gray-300 pt-1.5 font-extrabold text-navy text-sm">
+              <span>Grand Total ({method}):</span>
+              <span className="tabular-nums">{formatINR(total)}</span>
+            </div>
+          </div>
           {isPendingNeft && (
             <p className="pt-2 text-xs text-amber-800 font-medium">
               NEFT Virtual Account: VOYAGO-B2B-{ref.slice(-4)} • IFSC: HDFC0000001 (Demo). Your
@@ -71,11 +130,11 @@ function BookingConfirmedContent() {
 
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <a
-            href={`/api/v1/invoices/${encodeURIComponent(ref)}?title=${encodeURIComponent(title)}&amount=${total}&name=${encodeURIComponent(name)}&scope=${scope}`}
+            href={invoiceUrl}
             className="inline-flex items-center gap-2 rounded-xl bg-navy px-5 py-3 text-sm font-bold text-white hover:bg-coral transition"
           >
             <FileDown className="h-4 w-4" />
-            Download GST / TCS Invoice (PDF)
+            Download Indian GST Bill (CGST + SGST PDF)
           </a>
           <Link
             href="/account"

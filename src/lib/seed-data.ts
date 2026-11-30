@@ -10,6 +10,7 @@ import type {
 export const SEED_PACKAGES: TravelPackage[] = [
   {
     slug: "rishikesh-rafting-girls-escape",
+    imageUrl: "/assets/packages/rishikesh-rafting-girls-escape.jpg",
     title: "Rishikesh Whitewater & Café Retreat",
     location: "Rishikesh, Uttarakhand",
     scope: "Domestic",
@@ -92,6 +93,7 @@ export const SEED_PACKAGES: TravelPackage[] = [
   },
   {
     slug: "coorg-misty-coffee-staycation",
+    imageUrl: "/assets/packages/coorg-misty-coffee-staycation.jpg",
     title: "Coorg Private Pool & Coffee Estate Staycation",
     location: "Madikeri, Karnataka",
     scope: "Domestic",
@@ -167,6 +169,7 @@ export const SEED_PACKAGES: TravelPackage[] = [
   },
   {
     slug: "goa-beach-villa-bachelors",
+    imageUrl: "/assets/packages/goa-beach-villa-bachelors.jpg",
     title: "North Goa Yacht, Surf & Villa Weekender",
     location: "Anjuna & Assagao, Goa",
     scope: "Domestic",
@@ -241,6 +244,7 @@ export const SEED_PACKAGES: TravelPackage[] = [
   },
   {
     slug: "spiti-valley-boys-expedition",
+    imageUrl: "/assets/packages/spiti-valley-boys-expedition.jpg",
     title: "Spiti Valley High-Altitude Road Expedition",
     location: "Kaza & Chandratal, Himachal Pradesh",
     scope: "Domestic",
@@ -331,6 +335,7 @@ export const SEED_PACKAGES: TravelPackage[] = [
   },
   {
     slug: "varanasi-ayodhya-family-yatra",
+    imageUrl: "/assets/packages/varanasi-ayodhya-family-yatra.jpg",
     title: "Varanasi & Ayodhya Guided Heritage Yatra",
     location: "Varanasi & Ayodhya, Uttar Pradesh",
     scope: "Domestic",
@@ -405,6 +410,7 @@ export const SEED_PACKAGES: TravelPackage[] = [
   },
   {
     slug: "bali-ubud-nusapenida-couples",
+    imageUrl: "/assets/packages/bali-ubud-nusapenida-couples.jpg",
     title: "Bali Cliffs, Ubud Villas & Nusa Penida Escape",
     location: "Ubud & Uluwatu, Indonesia",
     scope: "International",
@@ -498,6 +504,7 @@ export const SEED_PACKAGES: TravelPackage[] = [
   },
   {
     slug: "vietnam-highlights-girls-squad",
+    imageUrl: "/assets/packages/vietnam-highlights-girls-squad.jpg",
     title: "Hanoi, Ha Long Bay & Da Nang Girls-Only Tour",
     location: "Hanoi, Ha Long Bay & Da Nang, Vietnam",
     scope: "International",
@@ -598,6 +605,7 @@ export const SEED_PACKAGES: TravelPackage[] = [
   },
   {
     slug: "switzerland-italy-grand-family",
+    imageUrl: "/assets/packages/switzerland-italy-grand-family.jpg",
     title: "Swiss Alps, Lake Como & Rome Grand Family Tour",
     location: "Lucerne, Lake Como & Rome, Europe",
     scope: "International",
@@ -738,7 +746,8 @@ export function getHeatMapTier(booked: number): HeatMapTier {
 export function getSeedHeatMapForMonth(
   slug: string,
   year: number,
-  monthZeroIndexed: number
+  monthZeroIndexed: number,
+  liveIncrements: Record<string, number> = {}
 ): HeatMapDeparture[] {
   const pkg = SEED_PACKAGES.find((p) => p.slug === slug);
   const seedHash = slug.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
@@ -748,31 +757,33 @@ export function getSeedHeatMapForMonth(
   for (let day = 1; day <= daysInMonth; day++) {
     const dateObj = new Date(year, monthZeroIndexed, day);
     const weekday = dateObj.getDay();
-    // Departures typically on Fri (5), Sat (6), Sun (0), Wed (3)
-    const isDepartureDay =
-      weekday === 5 || weekday === 6 || weekday === 0 || (weekday === 3 && day % 2 === 1);
-    if (!isDepartureDay) continue;
-
-    const totalSeats = pkg?.scope === "International" ? 18 : 20;
-    const raw = (seedHash + day * 7 + (monthZeroIndexed + 1) * 11) % 19;
-    const bookedCount = Math.min(totalSeats - 1, Math.max(1, raw));
-    const spotsLeft = Math.max(1, totalSeats - bookedCount);
-    const tier = getHeatMapTier(bookedCount);
-    const coldStartLabel =
-      bookedCount <= 3
-        ? "Available"
-        : bookedCount <= 8
-          ? "Spots Filling"
-          : bookedCount <= 14
-            ? "Trending"
-            : "Last Spots";
-
     const yyyy = dateObj.getFullYear();
     const mm = String(monthZeroIndexed + 1).padStart(2, "0");
     const dd = String(day).padStart(2, "0");
+    const dateStr = `${yyyy}-${mm}-${dd}`;
+
+    const totalSeats = pkg?.scope === "International" ? 24 : 30;
+    // Weekends naturally show slightly higher baseline interest; weekdays stay calmer; every day is bookable!
+    const isWeekend = weekday === 5 || weekday === 6 || weekday === 0;
+    const baseSeed = isWeekend
+      ? ((seedHash + day * 5 + (monthZeroIndexed + 1) * 7) % 14) + 2
+      : (seedHash + day * 3 + (monthZeroIndexed + 1) * 5) % 5;
+
+    const liveExtra = liveIncrements[dateStr] || 0;
+    const bookedCount = baseSeed + liveExtra;
+    const spotsLeft = Math.max(0, totalSeats - bookedCount);
+    const tier = getHeatMapTier(bookedCount);
+    const coldStartLabel =
+      bookedCount <= 3
+        ? "Low Crowd"
+        : bookedCount <= 8
+          ? "Active"
+          : bookedCount <= 14
+            ? "Trending"
+            : "Popular Date";
 
     departures.push({
-      date: `${yyyy}-${mm}-${dd}`,
+      date: dateStr,
       bookedCount,
       totalSeats,
       spotsLeft,
@@ -834,6 +845,8 @@ export const SEED_ADMIN_BOOKINGS: BookingRecord[] = [
     contactPhone: "+91 98765 00001",
     baseAmount: 29000,
     b2bDiscount: 0,
+    cgstAmount: 725,
+    sgstAmount: 725,
     gstAmount: 1450,
     tcsAmount: 0,
     grandTotal: 30450,
@@ -859,6 +872,8 @@ export const SEED_ADMIN_BOOKINGS: BookingRecord[] = [
     gstin: "33AABCA1234F1Z5",
     baseAmount: 448000,
     b2bDiscount: 22400,
+    cgstAmount: 10640,
+    sgstAmount: 10640,
     gstAmount: 21280,
     tcsAmount: 0,
     grandTotal: 446880,
@@ -886,6 +901,8 @@ export const SEED_ADMIN_BOOKINGS: BookingRecord[] = [
     panNumber: "ABCDE1234F",
     baseAmount: 230000,
     b2bDiscount: 0,
+    cgstAmount: 5750,
+    sgstAmount: 5750,
     gstAmount: 11500,
     tcsAmount: 12075,
     grandTotal: 253575,

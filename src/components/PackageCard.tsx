@@ -13,38 +13,50 @@ export function PackageCard({ pkg }: { pkg: TravelPackage }) {
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm hover:shadow-md transition">
-      {/* Visual Cover Banner */}
-      <div className={`relative h-44 bg-gradient-to-br ${pkg.gradient} p-4 text-white flex flex-col justify-between`}>
-        <div className="flex items-start justify-between gap-2">
-          <span className="rounded-full bg-white/20 backdrop-blur px-2.5 py-1 text-[11px] font-semibold">
-            {pkg.scope}
-          </span>
-          <button
-            type="button"
-            onClick={() => toggleSavedTrip(pkg.slug)}
-            aria-label={isSaved ? "Remove saved trip" : "Save trip"}
-            className="rounded-full bg-white/20 p-1.5 backdrop-blur hover:bg-white/30 transition"
-          >
-            <Heart
-              className={`h-4 w-4 ${isSaved ? "fill-coral text-coral" : "text-white"}`}
-            />
-          </button>
-        </div>
+      {/* Real Destination Cover Photo with clean readability overlay */}
+      <div className={`relative h-48 overflow-hidden bg-gradient-to-br ${pkg.gradient}`}>
+        {pkg.imageUrl && (
+          <img
+            src={pkg.imageUrl}
+            alt={pkg.title}
+            loading="lazy"
+            className="absolute inset-0 h-full w-full object-cover group-hover:scale-105 transition duration-500"
+          />
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-navy/85 via-navy/25 to-black/20" />
 
-        <div>
-          <div className="flex flex-wrap gap-1.5 mb-2">
-            <span className="inline-flex items-center gap-1 rounded-md bg-navy/80 px-2 py-0.5 text-[11px] font-semibold text-white">
-              <Users className="h-3 w-3 text-amber-warm" />
-              {pkg.cohort}
+        <div className="relative z-10 h-full p-4 text-white flex flex-col justify-between">
+          <div className="flex items-start justify-between gap-2">
+            <span className="rounded-full bg-navy/75 backdrop-blur px-2.5 py-1 text-[11px] font-semibold">
+              {pkg.scope}
             </span>
-            <span className="rounded-md bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-navy">
-              {pkg.theme}
-            </span>
+            <button
+              type="button"
+              onClick={() => toggleSavedTrip(pkg.slug)}
+              aria-label={isSaved ? "Remove saved trip" : "Save trip"}
+              className="rounded-full bg-black/35 p-1.5 backdrop-blur hover:bg-black/55 transition"
+            >
+              <Heart
+                className={`h-4 w-4 ${isSaved ? "fill-coral text-coral" : "text-white"}`}
+              />
+            </button>
           </div>
-          <p className="flex items-center gap-1 text-xs text-white/90">
-            <MapPin className="h-3.5 w-3.5 shrink-0" />
-            {pkg.location}
-          </p>
+
+          <div>
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              <span className="inline-flex items-center gap-1 rounded-md bg-navy/85 px-2 py-0.5 text-[11px] font-semibold text-white">
+                <Users className="h-3 w-3 text-amber-warm" />
+                {pkg.cohort}
+              </span>
+              <span className="rounded-md bg-white/95 px-2 py-0.5 text-[11px] font-semibold text-navy">
+                {pkg.theme}
+              </span>
+            </div>
+            <p className="flex items-center gap-1 text-xs text-white/95 drop-shadow">
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-amber-warm" />
+              {pkg.location}
+            </p>
+          </div>
         </div>
       </div>
 

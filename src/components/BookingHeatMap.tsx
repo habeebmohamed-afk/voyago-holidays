@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Calendar, ChevronLeft, ChevronRight, ShieldCheck } from "lucide-react";
 import { getSeedHeatMapForMonth } from "@/lib/seed-data";
 import { FEATURE_FLAGS } from "@/lib/feature-flags";
 import { trackEvent } from "@/lib/analytics";
+import { useAuth } from "@/context/AuthContext";
 import type { HeatMapDeparture, HeatMapTier } from "@/types";
 
 interface BookingHeatMapProps {
@@ -23,7 +24,7 @@ const TIER_STYLES: Record<
     border: "border-slate-300",
     text: "text-slate-800",
     dot: "bg-slate-400",
-    label: "Low Demand (0–3 booked)",
+    label: "Low Crowd (0–3 booked)",
   },
   Active: {
     bg: "bg-teal-light hover:bg-[#cdebed]",
@@ -44,7 +45,7 @@ const TIER_STYLES: Record<
     border: "border-coral",
     text: "text-navy",
     dot: "bg-coral",
-    label: "Almost Full (15+ / Last Spots)",
+    label: "Popular Date (15+ booked)",
   },
 };
 
@@ -56,14 +57,63 @@ export function BookingHeatMap({
   onSelectDate,
   compact = false,
 }: BookingHeatMapProps) {
-  // Default launch calendar starts March 2027 (post Feb 20, 2027 launch)
-  const [year, setYear] = useState(2027);
-  const [month, setMonth] = useState(2); // 0-indexed -> March
+  const { bookings } = useAuth();
+
+  // Sync displayed month with selectedDate if provided, else current month
+  const initialDate = useMemo(() => {
+    if (selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate)) {
+      const [y, m] = selectedDate.split("-").map(Number);
+      return { year: y, month: m - 1 };
+    }
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() };
+  }, []);
+
+  const [year, setYear] = useState(initialDate.year);
+  const [month, setMonth] = useState(initialDate.month);
   const [hovered, setHovered] = useState<HeatMapDeparture | null>(null);
+  const [serverIncrements, setServerIncrements] = useState<Record<string, number>>({});
+
+  // Auto-jump calendar view when user picks a date in another month via the regular date picker
+  useEffect(() => {
+    if (selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate)) {
+      const [y, m] = selectedDate.split("-").map(Number);
+      if (y !== year || m - 1 !== month) {
+        setYear(y);
+        setMonth(m - 1);
+      }
+    }
+  }, [selectedDate]);
+
+  // Fetch live server counts (Supabase departures) for this package & month
+  useEffect(() => {
+    const mm = String(month + 1).padStart(2, "0");
+    fetch(`/api/v1/packages/${encodeURIComponent(packageSlug)}/heatmap?month=${year}-${mm}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.liveIncrements) {
+          setServerIncrements(data.liveIncrements);
+        }
+      })
+      .catch(() => {});
+  }, [packageSlug, year, month, bookings.length]);
+
+  // Combine server counts + newly completed local session bookings so updates show immediately
+  const combinedIncrements = useMemo(() => {
+    const map: Record<string, number> = { ...serverIncrements };
+    bookings
+      .filter((b) => b.packageSlug === packageSlug)
+      .forEach((b) => {
+        // Avoid double counting if already reflected in server counts
+        const current = map[b.departureDate] || 0;
+        map[b.departureDate] = Math.max(current, b.travelerCount);
+      });
+    return map;
+  }, [serverIncrements, bookings, packageSlug]);
 
   const departures = useMemo(
-    () => getSeedHeatMapForMonth(packageSlug, year, month),
-    [packageSlug, year, month]
+    () => getSeedHeatMapForMonth(packageSlug, year, month, combinedIncrements),
+    [packageSlug, year, month, combinedIncrements]
   );
 
   const departureMap = useMemo(() => {
@@ -72,30 +122,8 @@ export function BookingHeatMap({
     return map;
   }, [departures]);
 
-  // Graceful fallback if ENABLE_BOOKING_HEATMAP is disabled
   if (!FEATURE_FLAGS.ENABLE_BOOKING_HEATMAP) {
-    return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-5">
-        <label className="block text-sm font-bold text-navy mb-2">
-          Select Departure Date
-        </label>
-        <select
-          value={selectedDate || ""}
-          onChange={(e) => {
-            const dep = departureMap.get(e.target.value);
-            if (dep && onSelectDate) onSelectDate(dep);
-          }}
-          className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm"
-        >
-          <option value="">Choose a departure date</option>
-          {departures.map((d) => (
-            <option key={d.date} value={d.date}>
-              {d.date} — {d.spotsLeft} spots available
-            </option>
-          ))}
-        </select>
-      </div>
-    );
+    return null;
   }
 
   const firstDayOffset = new Date(year, month, 1).getDay();
@@ -114,11 +142,11 @@ export function BookingHeatMap({
 
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
         <div className="flex items-center gap-2">
           <Calendar className="h-5 w-5 text-teal-brand" />
           <h3 className="font-heading text-base sm:text-lg font-bold text-navy">
-            Live Booking Heat Map
+            Live Booking Transparency Heat Map
           </h3>
         </div>
         <div className="flex items-center gap-2">
@@ -144,6 +172,12 @@ export function BookingHeatMap({
         </div>
       </div>
 
+      <p className="text-xs text-gray-600 mb-4">
+        Book <strong>any date and day</strong> you prefer—every date is open. Use this Heat Map to
+        see live booking volume before choosing your date; counts update automatically after every
+        booking.
+      </p>
+
       {/* Weekday headers */}
       <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1.5">
         {WEEKDAYS.map((d) => (
@@ -153,7 +187,7 @@ export function BookingHeatMap({
         ))}
       </div>
 
-      {/* Calendar cells */}
+      {/* Calendar cells — EVERY day is clickable & bookable */}
       <div className="grid grid-cols-7 gap-1.5">
         {Array.from({ length: firstDayOffset }).map((_, i) => (
           <div key={`empty-${i}`} className="h-11 sm:h-12" />
@@ -164,19 +198,7 @@ export function BookingHeatMap({
           const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(
             dayNum
           ).padStart(2, "0")}`;
-          const dep = departureMap.get(dateStr);
-
-          if (!dep) {
-            return (
-              <div
-                key={dateStr}
-                className="flex h-11 sm:h-12 items-center justify-center rounded-xl text-xs text-gray-300"
-              >
-                {dayNum}
-              </div>
-            );
-          }
-
+          const dep = departureMap.get(dateStr)!;
           const style = TIER_STYLES[dep.tier];
           const isSelected = selectedDate === dateStr;
 
@@ -202,7 +224,7 @@ export function BookingHeatMap({
                 });
                 onSelectDate?.(dep);
               }}
-              aria-label={`${dep.date} — ${dep.bookedCount} travelers booked, ${dep.tier}, ${dep.spotsLeft} spots left`}
+              aria-label={`${dep.date} — ${dep.bookedCount} travelers booked, ${dep.tier}`}
               className={`relative flex h-11 sm:h-12 flex-col items-center justify-center rounded-xl border text-xs font-bold transition tabular-nums ${
                 style.bg
               } ${style.border} ${style.text} ${
@@ -225,11 +247,11 @@ export function BookingHeatMap({
             <strong>{hovered.date}</strong> —{" "}
             <strong className="tabular-nums">{hovered.bookedCount} travelers booked</strong> •{" "}
             <span className="font-semibold text-teal-brand">{hovered.tier}</span> •{" "}
-            <span className="tabular-nums">{hovered.spotsLeft} spots left</span>
+            <span className="text-gray-600">Open for booking</span>
           </span>
         ) : (
           <span className="text-gray-600">
-            Hover or tap any shaded departure date to inspect anonymized booking demand.
+            Tap any date here or pick any date in the booking calendar to select your travel day.
           </span>
         )}
       </div>
@@ -248,7 +270,7 @@ export function BookingHeatMap({
 
       <p className="mt-3 flex items-center gap-1.5 text-[11px] text-gray-500">
         <ShieldCheck className="h-3.5 w-3.5 text-teal-brand shrink-0" />
-        100% anonymized booking counts &amp; verified availability status. Zero traveler personal data exposed.
+        100% anonymized booking counts updated live after every booking. Zero traveler personal data exposed.
       </p>
     </div>
   );

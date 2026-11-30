@@ -10,11 +10,11 @@ export function Footer() {
         <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-4">
           {/* Column 1: Brand */}
           <div className="space-y-4">
-            <div className="inline-block rounded-xl bg-white p-2">
+            <div className="inline-block rounded-2xl bg-white/95 px-3.5 py-2.5 shadow-sm">
               <img
                 src="/assets/Logo.png"
                 alt="Voyago Holidays Logo"
-                className="h-10 w-auto object-contain"
+                className="h-14 w-auto object-contain"
               />
             </div>
             <p className="text-sm text-white/80 leading-relaxed">
@@ -24,6 +24,9 @@ export function Footer() {
               <p className="flex items-center gap-2">
                 <MapPin className="h-4 w-4 text-coral shrink-0" />
                 {CONTACT_INFO.city}
+              </p>
+              <p className="text-[11px] text-white/70">
+                GSTIN: <span className="font-mono font-semibold text-white">{CONTACT_INFO.companyGstin}</span>
               </p>
               <a
                 href={`tel:${CONTACT_INFO.tollFree}`}

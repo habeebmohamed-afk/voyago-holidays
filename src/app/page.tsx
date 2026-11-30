@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -15,6 +15,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import { SEED_PACKAGES } from "@/lib/seed-data";
+import { getAllPackagesClient } from "@/lib/package-store";
+import type { TravelPackage } from "@/types";
 import { formatINR } from "@/lib/tax-calculator";
 import { PackageCard } from "@/components/PackageCard";
 import { BookingHeatMap } from "@/components/BookingHeatMap";
@@ -41,6 +43,8 @@ export default function HomePage() {
   const [cohort, setCohort] = useState<string>("All");
   const [theme, setTheme] = useState<string>("All");
   const [maxBudget, setMaxBudget] = useState<number>(250000);
+  const [catalog, setCatalog] = useState<TravelPackage[]>(SEED_PACKAGES);
+  useEffect(() => { setCatalog(getAllPackagesClient()); }, []);
 
   const handleQuickExplore = (e: React.FormEvent) => {
     e.preventDefault();
@@ -241,13 +245,13 @@ export default function HomePage() {
             href="/packages"
             className="inline-flex items-center gap-1.5 text-sm font-bold text-teal-brand hover:underline"
           >
-            View all {SEED_PACKAGES.length} packages
+            View all {catalog.length} packages
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
 
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {SEED_PACKAGES.slice(0, 6).map((pkg) => (
+          {catalog.slice(0, 6).map((pkg) => (
             <PackageCard key={pkg.slug} pkg={pkg} />
           ))}
         </div>

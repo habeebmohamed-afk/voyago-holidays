@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { SlidersHorizontal, X, PhoneCall, ArrowRight } from "lucide-react";
 import { SEED_PACKAGES } from "@/lib/seed-data";
+import { getAllPackagesClient } from "@/lib/package-store";
 import { formatINR } from "@/lib/tax-calculator";
 import { PackageCard } from "@/components/PackageCard";
 import { trackEvent } from "@/lib/analytics";
-import type { MindsetCohort, PackageScope, TripTheme } from "@/types";
+import type { MindsetCohort, PackageScope, TravelPackage, TripTheme } from "@/types";
 
 const COHORTS: MindsetCohort[] = [
   "Girls-only",
@@ -34,6 +35,8 @@ const BUDGET_PRESETS = [
 
 function PackagesDiscoveryContent() {
   const searchParams = useSearchParams();
+  const [catalog, setCatalog] = useState<TravelPackage[]>(SEED_PACKAGES);
+  useEffect(() => { setCatalog(getAllPackagesClient()); }, []);
   const [scope, setScope] = useState<"All" | PackageScope>("All");
   const [minBudget, setMinBudget] = useState<number>(10000);
   const [maxBudget, setMaxBudget] = useState<number>(500000);
@@ -72,7 +75,7 @@ function PackagesDiscoveryContent() {
   };
 
   const filtered = useMemo(() => {
-    const list = SEED_PACKAGES.filter((pkg) => {
+    const list = catalog.filter((pkg) => {
       if (scope !== "All" && pkg.scope !== scope) return false;
       if (pkg.priceInr < minBudget || pkg.priceInr > maxBudget) return false;
       if (cohorts.length > 0 && !cohorts.includes(pkg.cohort)) return false;
@@ -85,7 +88,7 @@ function PackagesDiscoveryContent() {
     if (sortBy === "most_active")
       return [...list].sort((a, b) => b.bookedPreview - a.bookedPreview);
     return list;
-  }, [scope, minBudget, maxBudget, cohorts, themes, sortBy]);
+  }, [catalog, scope, minBudget, maxBudget, cohorts, themes, sortBy]);
 
   useEffect(() => {
     trackEvent("package_filter_applied", {
@@ -297,7 +300,7 @@ function PackagesDiscoveryContent() {
           )}
 
           <p className="mb-4 text-xs font-semibold text-gray-500">
-            Showing {filtered.length} of {SEED_PACKAGES.length} curated packages
+            Showing {filtered.length} of {catalog.length} curated packages
           </p>
 
           {filtered.length > 0 ? (
